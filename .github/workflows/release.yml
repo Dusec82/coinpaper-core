@@ -1,0 +1,74 @@
+name: Verify core and notify editions
+on:
+  pull_request:
+  push:
+    branches: [main, develop]
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check runtime, metadata and offline tests
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          python3 tools/check_release.py ${RELEASE_TAG:+"$RELEASE_TAG"}
+          python3 -B -m unittest discover -s tests -v
+      - name: Check scenes on a virtual display
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libegl1 libgl1-mesa-dri libxkbcommon-x11-0 libxcb-cursor0
+          python3 -m venv "$RUNNER_TEMP/qt"
+          source "$RUNNER_TEMP/qt/bin/activate"
+          pip install PySide6==6.12.1
+          ./build.sh
+          git diff --exit-code -- '*.qsb'
+          xvfb-run -a ./tests/run "$RUNNER_TEMP/frames"
+
+  notify-kde:
+    if: github.event_name == 'release' && github.repository == 'Dusec82/coinpaper-core'
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Request a KDE update without publishing it
+        env:
+          GH_TOKEN: ${{ secrets.KDE_DISPATCH_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::notice::No dispatch token configured. Trigger the downstream workflow manually with $TAG and $GITHUB_SHA."
+            exit 0
+          fi
+          jq -n --arg tag "$TAG" --arg commit "$GITHUB_SHA" \
+            '{event_type:"coinpaper-core-release",client_payload:{tag:$tag,commit:$commit}}' |
+            gh api --method POST repos/Dusec82/kde-coinpaper/dispatches --input -
+
+  notify-omarchy:
+    if: github.event_name == 'release' && github.repository == 'Dusec82/coinpaper-core' && vars.OMARCHY_DISPATCH_ENABLED == 'true'
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Request an Omarchy update without publishing it
+        env:
+          GH_TOKEN: ${{ secrets.OMARCHY_DISPATCH_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::notice::No dispatch token configured. Trigger the downstream workflow manually with $TAG and $GITHUB_SHA."
+            exit 0
+          fi
+          jq -n --arg tag "$TAG" --arg commit "$GITHUB_SHA" \
+            '{event_type:"coinpaper-core-release",client_payload:{tag:$tag,commit:$commit}}' |
+            gh api --method POST repos/Dusec82/omarchy-coinpaper/dispatches --input -

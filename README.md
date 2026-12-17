@@ -1,4 +1,4 @@
-# Coinpaper Core · 0.1.0-alpha.1
+# Coinpaper Core · 0.1.0-alpha.2
 
 [Русский](README.ru.md) · [Origin and licenses](ORIGIN.md)
 
@@ -53,3 +53,16 @@ OpenGL with an available display and GNU timeout. Tests use synthetic quotes.
 python -B -m unittest discover -s tests -v
 ./tests/run "$(mktemp -d)"
 ```
+
+## Release checks
+
+`runtime.txt` lists the files for bundled editions. Validate a release with
+`python3 tools/check_release.py v0.1.0-alpha.2`, rebuild the shaders and run
+the tests above. A published GitHub release triggers the checks and then
+notifies KDE via repository_dispatch if a token is configured. Otherwise trigger the KDE workflow manually. Configure KDE_DISPATCH_TOKEN for the
+target repository only. It needs Contents write for the dispatch endpoint.
+No edition is merged or released by this workflow.
+
+Omarchy dispatch stays off until migration. Once the receiving workflow is
+available on the default branch and develop has the importer, configure
+OMARCHY_DISPATCH_TOKEN separately and set OMARCHY_DISPATCH_ENABLED to true.
