@@ -151,7 +151,17 @@ for period in ("7D", "30D"):
     root.setProperty("period", period)
     root.setProperty("inputRows", fixture(-100, period))
     assert root.property("valid")
-    assert star_pixels(grab("night-drop-" + period)) > 5
+    frame = grab("night-drop-" + period)
+    # A slow renderer may still be displaying the previous canvas after the first grab.
+    sky_ready = wait_until(lambda: star_pixels(w.grabWindow()) > 5, 3500)
+    if not sky_ready:
+        frame = w.grabWindow()
+        print("Sky diagnostics", frame.size(), frame.devicePixelRatio(), root.property("sunlight"),
+              "night pixels", star_pixels(night), "drop pixels", star_pixels(frame))
+        sample = frame.scaled(64, 24).convertToFormat(QImage.Format_Grayscale8)
+        for row in range(sample.height()):
+            print("".join(" .:-=+*#%@"[min(9, sample.pixelColor(x, row).red()//12)] for x in range(sample.width())))
+    assert sky_ready, period
     assert root.findChild(QObject, "landscapeForest").property("y") > 0
 root.setProperty("period", "24H")
 root.setProperty("inputRows", reference_rows)
