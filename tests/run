@@ -1,0 +1,6 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+export QSG_RENDER_LOOP=basic QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=rhi
+export QSG_RHI_BACKEND=opengl QT_SCALE_FACTOR=1
+exec timeout 180 python -u check.py "${1:-/tmp/coinpaper-core-test}"

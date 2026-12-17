@@ -1,0 +1,176 @@
+import io
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from scripts import quotes
+
+
+class FeedTest(unittest.TestCase):
+    def setUp(self):
+        self.start = 1_800_000_000
+        self.now = self.start + 287*300 + 57
+        self.rows = [[self.start+300*i, 1, 5, 2, 4, 8] for i in range(288)]
+        self.payload = json.dumps(self.rows).encode()
+
+    def test_partial(self):
+        data = quotes.snapshot(self.rows[::-1], self.now)
+        self.assertEqual(data["bars"], self.rows)
+        self.assertEqual(data["end"], self.now)
+        completed = quotes.snapshot(self.rows, self.now+300)
+        self.assertEqual(completed["end"], self.start+86400)
+
+    def test_rejects_bad_data(self):
+        for index, value in [(0, self.start+300), (0, self.start+10),
+                             (1, -3), (2, 0), (3, None), (4, 8),
+                             (4, float("inf")), (5, -1), (5, False)]:
+            row = self.rows[0][:]
+            row[index] = value
+            with self.assertRaises(ValueError):
+                quotes.snapshot([row]+self.rows[1:], self.now)
+        for data in [[], self.rows[:-1], self.rows*2, "wrong"]:
+            with self.assertRaises(ValueError):
+                quotes.snapshot(data, self.now)
+        with self.assertRaises(ValueError):
+            quotes.snapshot(self.rows, self.now+1000)
+
+    @patch("scripts.quotes.urllib.request.urlopen")
+    def test_atomic_cache_and_offline(self, fetch):
+        with TemporaryDirectory() as tmp, \
+                patch("scripts.quotes.time.time",return_value=self.now), \
+                patch("sys.stdout",new_callable=io.StringIO) as stdout:
+            fetch.return_value=io.BytesIO(self.payload)
+            quotes.main(tmp)
+            data=(Path(tmp)/"btc.json").read_text()
+            self.assertEqual(json.loads(data),json.loads(stdout.getvalue()))
+            self.assertEqual((Path(tmp)/"btc.json").stat().st_mode & 0o777, 0o600)
+            for raw in [b"{}", b"[]"*150000, b"{"]:
+                fetch.return_value=io.BytesIO(raw)
+                with self.assertRaises(ValueError):
+                    quotes.main(tmp)
+                self.assertEqual((Path(tmp)/"btc.json").read_text(), data)
+
+    @patch("scripts.quotes.urllib.request.urlopen")
+    def test_isolated_pairs(self, fetch):
+        with TemporaryDirectory() as tmp, \
+                patch("scripts.quotes.time.time",return_value=self.now), \
+                patch("sys.stdout",new_callable=io.StringIO):
+            for bad in ["", "btc", "../BTC", "DOGE", "ETH-USD"]:
+                with self.assertRaises(ValueError):
+                    quotes.main(tmp, bad)
+            fetch.assert_not_called()
+            for symbol in ["BTC", "ETH", "SOL"]:
+                fetch.return_value = io.BytesIO(self.payload)
+                quotes.main(tmp, symbol)
+                req = fetch.call_args.args[0]
+                self.assertIn(f"/products/{symbol}-USD/candles?", req.full_url)
+            self.assertEqual(fetch.call_count,3)
+            for symbol in ["BTC", "ETH", "SOL"]:
+                path = Path(tmp) / (symbol.lower()+".json")
+                self.assertEqual(json.loads(path.read_text())["symbol"],symbol)
+
+    @patch("scripts.quotes.urllib.request.urlopen")
+    def test_delayed_response_keeps_newer_snapshot(self, fetch):
+        previous = [[self.start-300, 1, 5, 2, 4, 8]] + self.rows[:-1]
+        with TemporaryDirectory() as tmp, \
+                patch("scripts.quotes.time.time", side_effect=[self.now, self.now+60, self.now+60]), \
+                patch("sys.stdout", new_callable=io.StringIO) as stdout:
+            fetch.side_effect = [io.BytesIO(self.payload), io.BytesIO(json.dumps(previous).encode())]
+            quotes.main(tmp, "ETH")
+            target = Path(tmp) / "eth.json"
+            original = target.read_bytes()
+            quotes.main(tmp, "ETH")
+            self.assertEqual(target.read_bytes(), original)
+            first, second = stdout.getvalue().splitlines()
+            self.assertEqual(json.loads(second), json.loads(first))
+            self.assertEqual(json.loads(second)["end"], self.now)
+
+    def test_invalid_cache_cannot_block_recovery(self):
+        with TemporaryDirectory() as tmp, \
+                patch("scripts.quotes.time.time", return_value=self.now):
+            target = Path(tmp) / "btc.json"
+            valid = quotes.snapshot(self.rows, self.now)
+            fresh = dict(valid, symbol="BTC")
+            for bad in [None, dict(valid, symbol="ETH"), dict(valid, end=self.now+100),
+                        dict(valid, bars=self.rows[::-1]), dict(valid, bars=[])]:
+                target.write_text(json.dumps(bad))
+                quotes.publish(target, fresh)
+                self.assertEqual(json.loads(target.read_text()), fresh)
+            target.write_text(json.dumps(valid))
+            self.assertEqual(quotes.publish(target, dict(fresh, end=self.now-1)), valid)
+
+    def test_failover_and_recovery(self):
+        kraken = {"error": [], "result": {"XXBTZUSD": [
+            [t, "2", "5", "1", "3", "2.5", "9", 10] for t, *_ in self.rows]}}
+        bitstamp = {"data": {"pair": "BTC/USD", "ohlc": [
+            dict(timestamp=str(t), low="1", high="5", open="2", close="4.5", volume="6")
+            for t, *_ in self.rows]}}
+        with TemporaryDirectory() as tmp, \
+                patch("scripts.quotes.time.time") as clock, \
+                patch("scripts.quotes.request_json") as fetch, \
+                patch("sys.stdout", new_callable=io.StringIO) as out:
+            target = Path(tmp) / "btc.json"
+            for tick, (responses, name, close, volume) in enumerate([
+                ([TimeoutError(), kraken], "Kraken", 3, 9),
+                ([self.rows[:-1], {"error": ["busy"]}, bitstamp], "Bitstamp", 4.5, 6),
+                ([self.rows], "Coinbase", 4, 8),
+            ]):
+                clock.return_value = self.now + tick * 60
+                fetch.reset_mock()
+                fetch.side_effect = responses
+                quotes.main(tmp)
+                self.assertEqual(fetch.call_count, len(responses))
+                data = json.loads(target.read_text())
+                self.assertEqual(data, json.loads(out.getvalue().splitlines()[-1]))
+                self.assertEqual(data["exchange"], name)
+                self.assertEqual(data["bars"], [[r[0], 1, 5, 2, close, volume] for r in self.rows])
+            original = target.read_bytes()
+            fetch.side_effect = [OSError(), kraken["result"], {"data": {"pair": "ETH/USD"}}]
+            with self.assertRaises(ValueError):
+                quotes.main(tmp)
+            self.assertEqual(target.read_bytes(), original)
+
+    def test_windows_and_independent_caches(self):
+        with TemporaryDirectory() as tmp, \
+                patch("scripts.quotes.time.time", return_value=self.now), \
+                patch("scripts.quotes.request_json") as fetch, \
+                patch("sys.stdout", new_callable=io.StringIO):
+            for period, (step, count) in quotes.WINDOWS.items():
+                last = self.now // step * step
+                rows = [[last-i*step, 1, 5, 2, 4, 8] for i in range(count)]
+                fetch.return_value = rows
+                quotes.main(tmp, "BTC", period)
+                self.assertIn(f"granularity={step}&", fetch.call_args.args[0])
+                suffix = "" if period == "24H" else "-" + period.lower()
+                path = Path(tmp) / f"btc{suffix}.json"
+                self.assertEqual(quotes.read_cache(path, "BTC", period)["bars"], rows[::-1])
+                self.assertIsNone(quotes.read_cache(path, "BTC", "bad"))
+                with self.assertRaises(ValueError):
+                    quotes.snapshot(rows[:-1], self.now, period)
+            self.assertEqual(len(list(Path(tmp).glob("*.json"))), 4)
+            with self.assertRaises(ValueError):
+                quotes.main(tmp, "BTC", "1M")
+
+    def test_incremental_refresh_replaces_partial_bucket(self):
+        cached = quotes.snapshot(self.rows, self.now)
+        latest = self.rows[-1][0]
+        recent = [[latest,1,6,2,6,10], [latest+300,2,7,6,3,5]]
+        with patch.object(quotes, "request_json", return_value=recent) as fetch:
+            now = self.now + 300
+            rows = quotes.candles("Coinbase", "BTC", now, "24H", cached)
+            self.assertIn(f"start={latest}&", fetch.call_args.args[0])
+            self.assertEqual(quotes.snapshot(rows, now)["bars"], self.rows[1:-1]+recent)
+            cached["exchange"] = "Kraken"
+            fetch.return_value = self.rows
+            self.assertEqual(quotes.candles("Coinbase", "BTC", now, "24H", cached), self.rows)
+
+    def test_kraken_month(self):
+        step, count = quotes.window("30D", "Kraken")
+        self.assertEqual((step, count), (14400, 180))
+        last = self.now // step * step
+        rows = [[last-i*step, 1, 5, 2, 4, 8] for i in range(count)]
+        self.assertEqual(quotes.snapshot(rows, self.now, "30D", "Kraken")["bars"], rows[::-1])
+        with self.assertRaises(ValueError):
+            quotes.snapshot(rows, self.now, "30D", "Coinbase")

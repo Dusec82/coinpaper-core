@@ -1,0 +1,55 @@
+# Coinpaper Core · 0.1.0-alpha.1
+
+[Русский](README.ru.md) · [Origin and licenses](ORIGIN.md)
+
+Reusable Qt Quick scenes, market data and offline city search for Linux wallpapers.
+This test build includes a standalone preview. It does not install a desktop plugin.
+
+## Run
+
+For the preview use Python 3 with SQLite, PySide6 (Qt Quick, Shapes and Effects),
+a working graphics context and system time zone data. Tested with Python 3.14.10
+and Qt/PySide6 6.12.1 on Linux. Earlier versions have not been qualified.
+Use Adwaita Sans and JetBrainsMono Nerd Font to match the reference typography.
+
+```sh
+cache=$(mktemp -d)
+python demo.py --cache-dir "$cache" --scene Landscape --city Moscow --symbol BTC --period 24H
+python demo.py --cache-dir "$cache" --offline --capture frame.png
+```
+
+The first command opens a window. Close it after a price appears. The second
+renders Aurora from the same cache. Other scenes are Zen, Terminal and Blueprint.
+Use BTC, ETH or SOL with 1H, 24H, 7D or 30D. A capture can use cached data
+when the network fails. Check stdout for the source and end time.
+
+## Integration
+
+- Load Stage.qml with its sibling files and data directory. Supply mode, city,
+  width, height, now (Unix milliseconds), motion, suspended and localized staleText.
+  Pass a validated quote from Market.read (clock in Unix seconds). See Demo.qml.
+  Data becomes stale at 900 seconds. Use SceneSelection.qml to retain the old
+  scene while another pair loads. Its channel supplies selectedQuote, polling and failed.
+- Run `python scripts/quotes.py --cache-dir "$cache" BTC 24H` per active pair.
+  It emits one JSON snapshot with symbol, period, exchange, end (Unix seconds)
+  and bars ordered by time. Each bar contains start seconds, low, high, open,
+  close and volume. Python callers can use scripts.quotes.refresh, cache_path
+  and read_cache. A failed refresh exits nonzero and preserves the last good file.
+- Share one subscription per pair and cache directory. Overlapping refreshes
+  share the result via Linux file locks. Hosts own scheduling, connectivity,
+  cancellation, windows, settings and updates. The demo polls every minute.
+- Online requests send the instrument, interval and time bounds as applicable
+  to Coinbase, then Kraken and Bitstamp on failure. No credentials are required.
+  City lookup stays local. Use `python scripts/cities.py Moscow` or scripts.cities.search.
+
+## Verify
+
+Compiled shaders are included. Rebuilding requires Bash and matching Qt 6
+Shader Tools. Set QSB to the executable path if needed. Graphics tests use
+OpenGL with an available display and GNU timeout. Tests use synthetic quotes.
+
+```sh
+./build.sh
+python -B -m unittest discover -s tests -v
+./tests/run "$(mktemp -d)"
+```
