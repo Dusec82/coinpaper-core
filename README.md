@@ -1,9 +1,9 @@
-# Coinpaper Core · 0.1.0-alpha.4
+# Coinpaper Core · 0.1.0
 
 [Русский](README.ru.md) · [Origin and licenses](ORIGIN.md)
 
 Reusable Qt Quick scenes, market data and offline city search for Linux wallpapers.
-This test build includes a standalone preview. It does not install a desktop plugin.
+The package includes a standalone preview. It does not install a desktop plugin.
 
 ## Run
 
@@ -58,9 +58,9 @@ python -B -m unittest discover -s tests -v
 ## Release checks
 
 `runtime.txt` lists the files for bundled editions. Validate a release with
-`python3 tools/check_release.py v0.1.0-alpha.4`, rebuild the shaders and run
+`python3 tools/check_release.py v0.1.0`, rebuild the shaders and run
 the tests above. A published GitHub release triggers the checks and then
-notifies KDE via repository_dispatch if a token is configured. Otherwise trigger the KDE workflow manually. Configure KDE_DISPATCH_TOKEN for the
+notifies KDE via repository_dispatch if a token is configured. KDE also checks public releases twice daily. For an immediate check, run the KDE workflow with both inputs empty. Configure KDE_DISPATCH_TOKEN for the
 target repository only. It needs Contents write for the dispatch endpoint.
 No edition is merged or released by this workflow.
 
