@@ -87,6 +87,11 @@ root.setProperty("inputRows",fixture(8))
 assert root.property("valid")
 w.show()
 QTest.qWait(350)
+root.setProperty("centerQuoteTime", True)
+grab("centered-aurora")
+block = root.findChild(QObject, "quoteTimeBlock")
+assert 0 < block.width() < w.width()/2 and abs(block.x() + block.width()/2 - w.width()/2) <= 1
+root.setProperty("centerQuoteTime", False)
 exchange_label = root.findChild(QObject, "exchangeLabel")
 assert exchange_label and exchange_label.property("text") == "Coinbase"
 root.setProperty("motion", True)
@@ -295,6 +300,16 @@ for size in [(700,1150),(2000,760)]:
         root.setProperty('mode',mode)
         grab(mode+str(size[0]))
         assert root.property('stale')
+        block = root.findChild(QObject, "quoteTimeBlock")
+        assert block and block.property("visible")
+        original = block.x()
+        assert original + block.width() > size[0] * .9
+        root.setProperty("centerQuoteTime", True)
+        grab("centered-stale-" + mode + str(size[0]))
+        assert 0 < block.width() < size[0]/2 and abs(block.x() + block.width()/2 - size[0]/2) <= 1
+        assert block.property("visible") and root.property("stale")
+        root.setProperty("centerQuoteTime", False)
+        assert abs(block.x() - original) <= 1
 # Holding a covered screen stops ambient work and drops intermediate updates.
 root.setProperty("mode","Aurora")
 root.setProperty("motion",True)
