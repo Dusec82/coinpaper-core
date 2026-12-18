@@ -33,7 +33,7 @@ jobs:
           pip install PySide6==6.12.1
           ./build.sh
           git diff --exit-code -- '*.qsb'
-          xvfb-run -a ./tests/run "$RUNNER_TEMP/frames"
+          COINPAPER_TEST_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 2048x1200x24" ./tests/run "$RUNNER_TEMP/frames"
 
   notify-kde:
     if: github.event_name == 'release' && github.repository == 'Dusec82/coinpaper-core'
