@@ -1,4 +1,4 @@
-# Coinpaper Core · 0.1.0-alpha.2
+# Coinpaper Core · 0.1.0-alpha.3
 
 [English](README.md) · [Происхождение и лицензии](ORIGIN.md)
 
@@ -36,7 +36,7 @@ python -B -m unittest discover -s tests -v
 ## Проверка выпуска
 
 В `runtime.txt` перечислены файлы для редакций. Перед выпуском выполните
-`python3 tools/check_release.py v0.1.0-alpha.2`, пересоберите шейдеры и
+`python3 tools/check_release.py v0.1.0-alpha.3`, пересоберите шейдеры и
 запустите тесты выше. При публикации релиза GitHub повторит проверки и
 отправит событие repository_dispatch в KDE при наличии токена. Без токена сценарий KDE запускается вручную. Для KDE_DISPATCH_TOKEN ограничьте
 доступ целевым репозиторием с правом Contents на запись для отправки события.
