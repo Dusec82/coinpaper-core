@@ -1,4 +1,4 @@
-# Coinpaper Core · 0.1.1-alpha.1
+# Coinpaper Core · 0.1.1-alpha.2
 
 [Русский](README.ru.md) · [Origin and licenses](ORIGIN.md)
 
@@ -43,6 +43,12 @@ when the network fails. Check stdout for the source and end time.
 - Online requests send the instrument, interval and time bounds as applicable
   to Coinbase, then Kraken and Bitstamp on failure. No credentials are required.
   City lookup stays local. Use `python scripts/cities.py Moscow` or scripts.cities.search.
+- After 5 minutes without reported trading volume, try the next exchange.
+  Count from the end of the last positive-volume candle. Large candles can
+  hide shorter interruptions. A flat price alone does not trigger a switch.
+  Use one complete history per exchange and retry Coinbase on each refresh.
+  If no exchange qualifies, keep the previous cache. Historical gaps remain
+  visible when returning to the original exchange.
 
 ## Verify
 
@@ -59,7 +65,7 @@ python -B -m unittest discover -s tests -v
 ## Release checks
 
 `runtime.txt` lists the files for bundled editions. Validate a release with
-`python3 tools/check_release.py v0.1.1-alpha.1`, rebuild the shaders and run
+`python3 tools/check_release.py v0.1.1-alpha.2`, rebuild the shaders and run
 the tests above. A published GitHub release triggers the checks and then
 notifies KDE via repository_dispatch if a token is configured. KDE also checks public releases twice daily. For an immediate check, run the KDE workflow with both inputs empty. Configure KDE_DISPATCH_TOKEN for the
 target repository only. It needs Contents write for the dispatch endpoint.

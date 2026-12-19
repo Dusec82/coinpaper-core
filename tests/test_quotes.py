@@ -101,6 +101,56 @@ class FeedTest(unittest.TestCase):
             target.write_text(json.dumps(valid))
             self.assertEqual(quotes.publish(target, dict(fresh, end=self.now-1)), valid)
 
+    def test_volume_timeout_counts_only_the_trailing_silence(self):
+        for period in quotes.WINDOWS:
+            for exchange in quotes.EXCHANGES:
+                with self.subTest(period=period, exchange=exchange):
+                    step, count = quotes.window(period, exchange)
+                    start = self.start // step * step
+                    rows = [[start + i*step, 4, 4, 4, 4, 0] for i in range(count)]
+                    silent = (300 + step - 1) // step
+                    rows[-silent-1][5] = 0.00001
+                    cutoff = rows[-silent][0] + 300
+                    quotes.snapshot(rows, cutoff-1, period, exchange)
+                    with self.assertRaisesRegex(ValueError, "trading volume"):
+                        quotes.snapshot(rows[::-1], cutoff, period, exchange)
+                    # A trade at the same price is still activity.
+                    rows[-1][5] = 0.00001
+                    quotes.snapshot(rows, cutoff, period, exchange)
+
+    def test_volume_failover_and_recovery(self):
+        # Model the Coinbase interruption on 19 December 2026.
+        halted = [r[:] for r in self.rows]
+        for r in halted[-26:]:
+            r[1:] = [47159.99] * 4 + [0]
+        recovered = [r[:] for r in halted]
+        recovered[-1][1:] = [46718.34] * 4 + [0.1]
+        active = [[r[0], 46700, 46700, 46700, 46700, 2] for r in self.rows]
+        with TemporaryDirectory() as tmp, patch.object(quotes.time, "time") as clock, \
+                patch.object(quotes, "candles") as fetch:
+            clock.return_value = halted[-1][0] + 60
+            target = Path(tmp) / "btc.json"
+            fetch.side_effect = [halted, active]
+            result = quotes.refresh(tmp)
+            self.assertEqual(result["exchange"], "Kraken")
+            self.assertEqual(result["bars"], active)
+            self.assertEqual([c.args[0] for c in fetch.call_args_list], ["Coinbase", "Kraken"])
+            saved = target.read_bytes()
+            clock.return_value += 60
+            fetch.side_effect = [halted, halted, TimeoutError()]
+            with self.assertRaisesRegex(ValueError, "all exchanges unavailable"):
+                quotes.refresh(tmp)
+            self.assertEqual(target.read_bytes(), saved)
+            clock.return_value += 60
+            fetch.side_effect = [halted, halted, active]
+            self.assertEqual(quotes.refresh(tmp)["exchange"], "Bitstamp")
+            clock.return_value += 30
+            fetch.side_effect = [recovered]
+            result = quotes.refresh(tmp)
+            self.assertEqual(result["exchange"], "Coinbase")
+            self.assertEqual(result["bars"], recovered)
+            self.assertEqual(json.loads(target.read_text()), result)
+
     def test_failover_and_recovery(self):
         kraken = {"error": [], "result": {"XXBTZUSD": [
             [t, "2", "5", "1", "3", "2.5", "9", 10] for t, *_ in self.rows]}}
