@@ -1,4 +1,4 @@
-# Coinpaper Core · 0.1.0
+# Coinpaper Core · 0.1.1-alpha.1
 
 [Русский](README.ru.md) · [Origin and licenses](ORIGIN.md)
 
@@ -26,6 +26,7 @@ when the network fails. Check stdout for the source and end time.
 ## Integration
 
 - Set `Stage.centerQuoteTime` to true to center the quote timestamp and stale warning at the top. The default keeps them at the right edge.
+- Set `Stage.exchangeBottomMargin` in scene pixels to keep the exchange label above a desktop panel. The default is 2.1% of the scene height.
 - Load Stage.qml with its sibling files and data directory. Supply mode, city,
   width, height, now (Unix milliseconds), motion, suspended and localized staleText.
   Pass a validated quote from Market.read (clock in Unix seconds). See Demo.qml.
@@ -58,7 +59,7 @@ python -B -m unittest discover -s tests -v
 ## Release checks
 
 `runtime.txt` lists the files for bundled editions. Validate a release with
-`python3 tools/check_release.py v0.1.0`, rebuild the shaders and run
+`python3 tools/check_release.py v0.1.1-alpha.1`, rebuild the shaders and run
 the tests above. A published GitHub release triggers the checks and then
 notifies KDE via repository_dispatch if a token is configured. KDE also checks public releases twice daily. For an immediate check, run the KDE workflow with both inputs empty. Configure KDE_DISPATCH_TOKEN for the
 target repository only. It needs Contents write for the dispatch endpoint.

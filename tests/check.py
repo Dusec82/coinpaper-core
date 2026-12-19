@@ -94,6 +94,11 @@ assert 0 < block.width() < w.width()/2 and abs(block.x() + block.width()/2 - w.w
 root.setProperty("centerQuoteTime", False)
 exchange_label = root.findChild(QObject, "exchangeLabel")
 assert exchange_label and exchange_label.property("text") == "Coinbase"
+default_margin = round(root.height() * .021)
+assert abs(root.height() - exchange_label.y() - exchange_label.height() - default_margin) < 1
+assert root.setProperty("exchangeBottomMargin", 64)
+assert abs(root.height() - exchange_label.y() - exchange_label.height() - 64) < 1
+root.setProperty("exchangeBottomMargin", default_margin)
 root.setProperty("motion", True)
 for exchange in ("Kraken", "Bitstamp", "Coinbase"):
     data = json.loads(fixture(8))
