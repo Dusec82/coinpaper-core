@@ -1,4 +1,4 @@
-# Coinpaper Core · 0.1.1-alpha.2
+# Coinpaper Core · 0.1.1-alpha.3
 
 [Русский](README.ru.md) · [Origin and licenses](ORIGIN.md)
 
@@ -30,7 +30,10 @@ when the network fails. Check stdout for the source and end time.
 - Load Stage.qml with its sibling files and data directory. Supply mode, city,
   width, height, now (Unix milliseconds), motion, suspended and localized staleText.
   Pass a validated quote from Market.read (clock in Unix seconds). See Demo.qml.
-  Data becomes stale at 900 seconds. Use SceneSelection.qml to retain the old
+  Data becomes stale at 900 seconds or when its timestamp is more than
+  60 seconds ahead of the clock. After a clock rollback, FeedState accepts
+  a valid replacement for such a future quote even if its timestamp is earlier.
+  Use SceneSelection.qml to retain the old
   scene while another pair loads. Its channel supplies selectedQuote, polling and failed.
 - Run `python scripts/quotes.py --cache-dir "$cache" BTC 24H` per active pair.
   It emits one JSON snapshot with symbol, period, exchange, end (Unix seconds)
@@ -44,7 +47,9 @@ when the network fails. Check stdout for the source and end time.
   to Coinbase, then Kraken and Bitstamp on failure. No credentials are required.
   City lookup stays local. Use `python scripts/cities.py Moscow` or scripts.cities.search.
 - After 5 minutes without reported trading volume, try the next exchange.
-  Count from the end of the last positive-volume candle. Large candles can
+  Python and QML check cached volume at the snapshot end, so offline time
+  alone never invalidates a good snapshot. Count from the end of the last
+  positive-volume candle. Large candles can
   hide shorter interruptions. A flat price alone does not trigger a switch.
   Use one complete history per exchange and retry Coinbase on each refresh.
   If no exchange qualifies, keep the previous cache. Historical gaps remain
@@ -65,7 +70,7 @@ python -B -m unittest discover -s tests -v
 ## Release checks
 
 `runtime.txt` lists the files for bundled editions. Validate a release with
-`python3 tools/check_release.py v0.1.1-alpha.2`, rebuild the shaders and run
+`python3 tools/check_release.py v0.1.1-alpha.3`, rebuild the shaders and run
 the tests above. A published GitHub release triggers the checks and then
 notifies KDE via repository_dispatch if a token is configured. KDE also checks public releases twice daily. For an immediate check, run the KDE workflow with both inputs empty. Configure KDE_DISPATCH_TOKEN for the
 target repository only. It needs Contents write for the dispatch endpoint.

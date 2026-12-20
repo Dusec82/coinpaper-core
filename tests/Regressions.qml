@@ -59,6 +59,19 @@ FeedState {
         cached = sample("SOL",0)
         symbol = "SOL"
         check(selectedQuote && selectedQuote.symbol==="SOL", "equal timestamp across assets")
+        const held = quote
+        check(!Market.isStale(held.end,(held.end-60)*1000), "allow clock skew")
+        check(Market.isStale(held.end,(held.end-61)*1000), "future snapshot warning")
+        check(!Market.isStale(held.end,(held.end+899)*1000), "fresh until 900 seconds")
+        check(Market.isStale(held.end,(held.end+900)*1000), "stale at 900 seconds")
+        quote = Object.assign({}, held, {end: Math.floor(Date.now()/1000)+3600})
+        check(accept(sample("SOL",0)) && quote.end===held.end, "recover after clock rollback")
+        const legacy = JSON.parse(sample("BTC",0))
+        delete legacy.symbol
+        legacy.bars[287][5] = 0
+        check(!Market.read(JSON.stringify(legacy),legacy.end), "silent cache at 300 seconds")
+        legacy.end--
+        check(!!Market.read(JSON.stringify(legacy),legacy.end+3600), "offline cache at 299 seconds")
         const keep = quote
         accept(sample("SOL",-300))
         check(quote===keep, "older response for same pair")
@@ -80,6 +93,7 @@ FeedState {
 
         const a = quote, b = Market.read(sample("ETH",300), Date.now()/1000, "ETH")
         const c = Market.read(sample("ETH",900), Date.now()/1000, "ETH")
+        check(!Market.tween(b,a), "no reverse interpolation")
         check(a.candles.length===96 && b.candles.length===97 && c.candles.length===96, "fixtures")
         for (const pair of [[a,b],[b,c]]) {
             const old = pair[0].candles, next = pair[1].candles

@@ -304,7 +304,10 @@ for size in [(700,1150),(2000,760)]:
     for mode in modes:
         root.setProperty('mode',mode)
         grab(mode+str(size[0]))
-        assert root.property('stale')
+        end = root.property("sceneEnd")
+        for age in (-61, -60, 899, 900):
+            root.setProperty("now", (end + age) * 1000)
+            assert root.property("stale") == (age < -60 or age >= 900), (mode, age)
         block = root.findChild(QObject, "quoteTimeBlock")
         assert block and block.property("visible")
         original = block.x()

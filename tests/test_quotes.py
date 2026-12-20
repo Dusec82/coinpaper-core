@@ -216,6 +216,31 @@ class FeedTest(unittest.TestCase):
             fetch.return_value = self.rows
             self.assertEqual(quotes.candles("Coinbase", "BTC", now, "24H", cached), self.rows)
 
+    def test_incremental_after_long_break(self):
+        cached = quotes.snapshot(self.rows, self.now)
+        resume = self.rows[-1][0]
+        for size in (1, 213, 214, 287, 288):
+            recent = [[resume+i*300, 1, 6, 2, 6, 10] for i in range(size)]
+            now = recent[-1][0] + 30
+            with self.subTest(size=size), patch.object(quotes, "request_json", return_value=recent[::-1]):
+                rows = quotes.candles("Coinbase", "BTC", now, cached=cached)
+                expected = (self.rows[:-1] + recent)[-288:]
+                self.assertEqual(quotes.snapshot(rows, now)["bars"], expected)
+        for bad in (recent[1:-1], recent[:100]+recent[101:-1], recent[:-2]+recent[-3:-2]):
+            with patch.object(quotes, "request_json", return_value=bad):
+                with self.assertRaises((ValueError, KeyError)):
+                    rows = quotes.candles("Coinbase", "BTC", now, cached=cached)
+                    quotes.snapshot(rows, now)
+
+    def test_legacy_volume_checked_at_snapshot_end(self):
+        self.rows[-1][5] = 0
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "btc.json"
+            for age in (299, 300):
+                end = self.rows[-1][0] + age
+                path.write_text(json.dumps(dict(bars=self.rows, end=end)))
+                self.assertEqual(bool(quotes.read_cache(path, "BTC", now=end+3600)), age < 300)
+
     def test_kraken_month(self):
         step, count = quotes.window("30D", "Kraken")
         self.assertEqual((step, count), (14400, 180))
