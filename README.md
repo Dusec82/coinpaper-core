@@ -1,4 +1,4 @@
-# Coinpaper Core · 0.1.1-alpha.3
+# Coinpaper Core · 0.1.1
 
 [Русский](README.ru.md) · [Origin and licenses](ORIGIN.md)
 
@@ -70,12 +70,16 @@ python -B -m unittest discover -s tests -v
 ## Release checks
 
 `runtime.txt` lists the files for bundled editions. Validate a release with
-`python3 tools/check_release.py v0.1.1-alpha.3`, rebuild the shaders and run
-the tests above. A published GitHub release triggers the checks and then
-notifies KDE via repository_dispatch if a token is configured. KDE also checks public releases twice daily. For an immediate check, run the KDE workflow with both inputs empty. Configure KDE_DISPATCH_TOKEN for the
-target repository only. It needs Contents write for the dispatch endpoint.
-No edition is merged or released by this workflow.
+`python3 tools/check_release.py v0.1.1`, rebuild the shaders and run
+the tests above. GitHub repeats these checks when a release is published.
 
-Omarchy dispatch stays off until migration. Once the receiving workflow is
-available on the default branch and develop has the importer, configure
-OMARCHY_DISPATCH_TOKEN separately and set OMARCHY_DISPATCH_ENABLED to true.
+KDE and Omarchy check public Core releases twice daily. Each edition opens
+a pull request against its own `develop` branch after Core verification
+succeeds. To check immediately, run the edition's update workflow with
+both inputs empty.
+
+Scheduled checks use the built-in GitHub token. KDE can also receive a
+`repository_dispatch` event from Core when `KDE_DISPATCH_TOKEN` is configured.
+Scope that token to the KDE repository with Contents write permission.
+Omarchy uses scheduled checks. Merging and publishing each edition are
+separate steps.
