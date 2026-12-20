@@ -337,7 +337,10 @@ phase = root.property("phase")
 old_now = root.property("sceneTime")
 root.setProperty("now",time.time()*1000)
 root.setProperty("symbol","SOL")
-root.setProperty("inputRows",pair("SOL"))
+# Leave room for two forward ticks within the last candle.
+partial = json.loads(pair("SOL"))
+partial["end"] -= 20
+root.setProperty("inputRows",json.dumps(partial))
 root.setProperty("mode","Landscape")
 QTest.qWait(420)
 assert root.property("phase")==phase and root.property("sceneTime")==old_now
@@ -356,7 +359,7 @@ def paints(layer):
 
 sky,forest,ridge = [paints(name) for name in ("Sky","Forest","Ridge")]
 data = json.loads(root.property("inputRows"))
-data["end"] -= 10
+data["end"] += 10
 data["bars"][-1][4] += .001
 root.setProperty("inputRows",json.dumps(data))
 assert wait_until(lambda: root.property("slideProgress")==1)
