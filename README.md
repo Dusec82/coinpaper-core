@@ -1,4 +1,4 @@
-# Coinpaper Core · 0.1.1
+# Coinpaper Core · 0.1.2
 
 [Русский](README.ru.md) · [Origin and licenses](ORIGIN.md)
 
@@ -24,6 +24,10 @@ Use BTC, ETH or SOL with 1H, 24H, 7D or 30D. A capture can use cached data
 when the network fails. Check stdout for the source and end time.
 
 ## Integration
+
+With a city selected, Landscape samples the sky on the first frame, then
+on the first clock tick at least five seconds after each sample. A clock
+rollback updates it immediately. Quotes and animations keep the host cadence.
 
 - Set `Stage.centerQuoteTime` to true to center the quote timestamp and stale warning at the top. The default keeps them at the right edge.
 - Set `Stage.exchangeBottomMargin` in scene pixels to keep the exchange label above a desktop panel. The default is 2.1% of the scene height.
@@ -70,7 +74,7 @@ python -B -m unittest discover -s tests -v
 ## Release checks
 
 `runtime.txt` lists the files for bundled editions. Validate a release with
-`python3 tools/check_release.py v0.1.1`, rebuild the shaders and run
+`python3 tools/check_release.py v0.1.2`, rebuild the shaders and run
 the tests above. GitHub repeats these checks when a release is published.
 
 KDE and Omarchy check public Core releases twice daily. Each edition opens

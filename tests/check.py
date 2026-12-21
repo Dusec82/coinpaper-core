@@ -222,6 +222,29 @@ for month in (1, 5, 7, 10):
     grab("moscow-"+str(month))
 root.setProperty("now",datetime(2024,1,25,21,tzinfo=timezone.utc).timestamp()*1000)
 grab("winter-moon")
+
+def paints(layer):
+    item = root.findChild(QObject, "landscape"+layer)
+    assert item
+    return QSignalSpy(item.painted)
+
+# Frequent host ticks at twilight should leave the cached sky alone.
+sky_paints = paints("Sky")
+dawn = datetime(2026,12,21,5,30,tzinfo=timezone.utc).timestamp()*1000
+root.setProperty("now", dawn)
+assert wait_until(lambda: sky_paints.count() > 0)
+baseline = sky_paints.count()
+for dt in range(250,5000,250):
+    root.setProperty("now", dawn+dt)
+    QTest.qWait(10)
+assert sky_paints.count() == baseline
+root.setProperty("now", dawn+5000)
+assert wait_until(lambda: sky_paints.count() == baseline+1)
+root.setProperty("now", dawn+4750)
+assert wait_until(lambda: sky_paints.count() == baseline+2)
+root.setProperty("city", {"lat":51.5,"lon":0})
+assert wait_until(lambda: sky_paints.count() == baseline+3)
+
 root.setProperty("city", None)
 clock(12)
 # Finish the winter-to-classic terrain repaint before timing a price slide.
@@ -352,11 +375,6 @@ assert root.property("sceneTime")==root.property("now")
 QTest.qWait(200)
 
 # A tick inside a candle must move the graph, without repainting terrain.
-def paints(layer):
-    item = root.findChild(QObject, "landscape"+layer)
-    assert item
-    return QSignalSpy(item.painted)
-
 sky,forest,ridge = [paints(name) for name in ("Sky","Forest","Ridge")]
 data = json.loads(root.property("inputRows"))
 data["end"] += 10
