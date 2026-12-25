@@ -43,6 +43,12 @@ asset_data = (Path(__file__).resolve().parents[1]/"assets.json").read_text()
 feed.setProperty("inputAssets",asset_data)
 assert feed.run(), errors
 print("Feed, seasons and chart regressions OK")
+astronomy = QQmlComponent(w.engine(), QUrl.fromLocalFile(str(Path(__file__).with_name("SkyReference.qml").resolve())))
+sky_reference = astronomy.create()
+assert sky_reference is not None, astronomy.errors()
+compared = sky_reference.run(Path(__file__).with_name("sky_reference.json").read_text())
+assert compared == 60 and not errors, errors
+print("Sun and Moon match JPL Horizons OK")
 out = Path(sys.argv[1])
 out.mkdir(parents=True,exist_ok=True)
 def wait_until(condition, timeout_ms=2500):
