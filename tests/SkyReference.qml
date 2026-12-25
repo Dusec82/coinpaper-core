@@ -18,7 +18,8 @@ QtObject {
         near(actual.altitude,altitude,altitude>1 ? .03 : .2,name+" altitude")
     }
     // Fixed frame positions worked out by hand, never taken from Sky.project.
-    // East is on the left, the horizon at .455 and the zenith at .105 of the height.
+    // North of the equator east is on the left. The horizon is at .455 and the
+    // zenith at .105 of the height.
     // Rows are azimuth, altitude, x in a wide frame, x in a tall frame, y.
     readonly property var landmarks: [
         ["east horizon",   90,  0, .18,   .45,  .455],
@@ -36,6 +37,16 @@ QtObject {
         ["zenith west",   270, 90, .525,  .66,  .105],
         ["below horizon", 180,-30, .525,  .66,  .63]
     ]
+    readonly property var southern: [
+        ["southern east horizon",   90,  0, .87,   .87,  .455],
+        ["southern north horizon",   0,  0, .525,  .66,  .455],
+        ["southern west horizon",  270,  0, .18,   .45,  .455],
+        ["southern east at 30",     90, 30, .823779, .841865, .28],
+        ["southern west at 60",    270, 60, .3525, .555, .151891],
+        ["southern north-east",     30,  0, .6975, .765, .455],
+        ["southern north-west",    330,  0, .3525, .555, .455],
+        ["southern zenith",         90, 90, .525,  .66,  .105]
+    ]
     function checkProjection() {
         for (const [name,azimuth,altitude,wide,tall,y] of landmarks) {
             for (const [frame,aspect,x] of [["16:9",16/9,wide],["21:9",21/9,wide],["9:16",9/16,tall]]) {
@@ -43,6 +54,14 @@ QtObject {
                 near(actual.x,x,1e-5,name+" "+frame+" x")
                 near(actual.y,y,1e-5,name+" "+frame+" y")
                 near(actual.visible,altitude>0 ? 1 : altitude<0 ? 0 : .304087,1e-5,name+" "+frame+" visibility")
+            }
+        }
+        // South of the equator the view faces north and only x is mirrored.
+        for (const [name,azimuth,altitude,wide,tall,y] of southern) {
+            for (const [frame,aspect,x] of [["16:9",16/9,wide],["21:9",21/9,wide],["9:16",9/16,tall]]) {
+                const actual=Sky.project({azimuth,altitude},aspect,true)
+                near(actual.x,x,1e-5,name+" "+frame+" x")
+                near(actual.y,y,1e-5,name+" "+frame+" y")
             }
         }
     }
@@ -55,6 +74,7 @@ QtObject {
     function run(json: string): int {
         checkProjection()
         const cases=JSON.parse(json).cases
+        let facing=0
         for (const c of cases) {
             const name=c.city+" "+c.time, date=new Date(c.ms)
             checkBody(SunCalc.getPosition(date,c.lat,c.lon),c.sun[0],c.sun[1],name+" Sun")
@@ -63,11 +83,12 @@ QtObject {
             // Scene coordinates are fractions of the frame, .001 is two pixels at 1080p.
             // The expected point comes from Horizons and the middle and half width of
             // the sky in each frame, see landmarks.
+            const side=c.lat<0 ? 1 : -1
             const clock=Sky.position(c.ms,16/9,{lat:c.lat,lon:c.lon})
             const tall=Sky.position(c.ms,9/16,{lat:c.lat,lon:c.lon})
             for (const [frame,scene,middle,half] of [["16:9",clock,.525,.345],["9:16",tall,.66,.21]]) {
                 for (const [label,actual,ref] of [["Sun",scene,c.sun],["Moon",scene.moon,c.moon]]) {
-                    const x=middle-half*Math.sin(ref[0]*rad)*Math.cos(ref[1]*rad)
+                    const x=middle+side*half*Math.sin(ref[0]*rad)*Math.cos(ref[1]*rad)
                     near(actual.x,x,.001,name+" "+label+" "+frame+" x")
                     near(actual.y,.455-.35*Math.sin(ref[1]*rad),.0015,name+" "+label+" "+frame+" y")
                 }
@@ -82,9 +103,16 @@ QtObject {
             // to .64 degrees here. The limit of 1.5 moves the rim by half a pixel at 1080p.
             if (c.moon[1]>0 && c.illuminated>5 && c.illuminated<97)
                 near(turn(clock.moon.tilt/rad,limb(c.sun,c.moon)),0,1.5,name+" lit side")
+            // In these Sydney cases the lit side must face the Sun of the scene.
+            if (c.city==="Sydney" && c.moon[1]>0 && c.sun[1]>-12 && c.illuminated>5 && c.illuminated<97) {
+                ++facing
+                if ((clock.x-clock.moon.x)*Math.cos(clock.moon.tilt)<=0)
+                    throw new Error(name+": lit side faces away from the Sun")
+            }
             if (c.sun[1]<-12) near(clock.light,0,0,name+" night")
             if (c.sun[1]>18) near(clock.day,1,0,name+" day")
         }
+        if (!facing) throw new Error("no Moon next to the Sun in Sydney")
         return cases.length
     }
 }

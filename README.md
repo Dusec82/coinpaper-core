@@ -28,6 +28,8 @@ when the network fails. Check stdout for the source and end time.
 With a city selected, Landscape samples the sky on the first frame, then
 on the first clock tick at least five seconds after each sample. A clock
 rollback updates it immediately. Quotes and animations keep the host cadence.
+The view faces south, or north for a city south of the equator. There the Sun
+rises on the right and sets on the left.
 
 - Set `Stage.centerQuoteTime` to true to center the quote timestamp and stale warning at the top. The default keeps them at the right edge.
 - Set `Stage.exchangeBottomMargin` in scene pixels to keep the exchange label above a desktop panel. The default is 2.1% of the scene height.
