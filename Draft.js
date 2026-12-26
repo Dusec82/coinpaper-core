@@ -175,9 +175,144 @@ function blueprint(c,v,pts) {
     line(c,end.x,end.y-r*1.17,end.x,end.y+r*1.17,Qt.alpha(a,.65))
     line(c,end.x-r*1.17,end.y,w,end.y,Qt.alpha(a,.65))
     dot(c,end,u*.005,"#fffdf1")
-    const q=v.quote
+    blueprintLabels(c,v,pts,end,r)
+}
+
+function blueHitsReticle(x0,y0,x1,y1,end,r) {
+    const pad=5
+    if (x0 < end.x+pad && x1 > end.x-pad && y1 > end.y-r*1.17-pad && y0 < end.y+r*1.17+pad) return true
+    if (y0 < end.y+pad && y1 > end.y-pad && x1 > end.x-r*1.17-pad) return true
+    const dx=Math.max(x0-end.x,0,end.x-x1), dy=Math.max(y0-end.y,0,end.y-y1)
+    const minD=Math.hypot(dx,dy)
+    if (minD < r*.26+4) return true
+    const maxD=Math.max(Math.hypot(x0-end.x,y0-end.y),Math.hypot(x1-end.x,y0-end.y),
+                        Math.hypot(x0-end.x,y1-end.y),Math.hypot(x1-end.x,y1-end.y))
+    if (minD < r*1.03+5 && maxD > r*.89-4) return true
+    if (minD < r*.76+5 && maxD > r*.76-5) return true
+    return false
+}
+
+function blueOtherOverlap(x0,y0,x1,y1,other) {
+    return !!other && x0 < other[2]+6 && x1 > other[0]-6 && y0 < other[3]+6 && y1 > other[1]-6
+}
+
+function blueFree(v,x0,y0,x1,y1,end,r,other,soft) {
+    const w=v.width,h=v.height,u=v.u
+    if (x0 < v.edge-5 || x1 > w-v.edge+5) return false
+    if (!soft) {
+        if (y0 < v.plotTop-u*.09 || y1 > h*.855) return false
+        if (x1 > w-v.edge-u*.25-6 && y1 > h*.882-u*.025 && y0 < h*.882+u*.012) return false
+    }
+    if (blueOtherOverlap(x0,y0,x1,y1,other)) return false
+    return !blueHitsReticle(x0,y0,x1,y1,end,r)
+}
+
+function blueExtendedList(minPx,maxPx,px0,by0,half,size,end,r) {
+    const out=[]
+    const add=(px,by) => {
+        const x=Math.max(minPx,Math.min(maxPx,px))
+        const dx=x-px0, dy=by-by0
+        out.push([dx*dx+dy*dy*25, x, by])
+    }
+    const dyList=[0, size*1.6, -size*1.2, size*3.2, -size*2.4,
+                  r*.35, -r*.35, r*.7, -r*.7, r*1.1, -r*1.1]
+    const stepX=Math.max(12, r*.07)
+    for (let di=0; di<dyList.length; di++) {
+        const by=by0+dyList[di]
+        for (let x=minPx; x<=maxPx+stepX; x+=stepX) add(x,by)
+        add(px0,by)
+        add(end.x-(r*1.03+8)-half-4,by)
+        add(end.x+(r*1.03+8)+half+4,by)
+        add(end.x-half-14,by)
+        add(end.x+half+14,by)
+    }
+    return out
+}
+
+function bluePickExtended(v,list,end,r,other,half,size,soft) {
+    let best=null, bestCost=Infinity
+    for (let i=0; i<list.length; i++) {
+        const cost=list[i][0]
+        if (cost >= bestCost) continue
+        const px=list[i][1], by=list[i][2]
+        if (blueFree(v,px-half-4,by-size*.86-3,px+half+4,by+size*.3+3,end,r,other,soft)) {
+            bestCost=cost
+            best=[px,by]
+        }
+    }
+    return best
+}
+
+function blueprintLabels(c,v,pts,end,r) {
+    const q=v.quote, size=Math.max(10,v.u*(v.portrait ? .018 : .014))
+    let prev=null
     for (const high of [true,false]) {
-        const p=blueprintMarker(v,pts,high)
-        label(c,v,p.x,p.y,high,high?q.high:q.low,high?q.highAt:q.lowAt)
+        const p=blueprintMarker(v,pts,high), price=high?q.high:q.low, at=high?q.highAt:q.lowAt
+        const tag=(high ? "HIGH  $" : "LOW  $")+Market.money(price,v.quote)+"  "+Market.extremeTime(v.quote,at)
+        c.font=Math.round(size)+"px monospace"
+        c.textAlign="center"
+        const half=c.measureText(tag).width/2, offset=high ? -1 : 1
+        const minPx=v.edge+half, maxPx=v.width-v.edge-half
+        const px0=Math.max(minPx,Math.min(maxPx,p.x))
+        const by0=p.y+size*(offset*2.38+.35)
+        const hp=px => px-half-4, hr=px => px+half+4
+        const ht=by => by-size*.86-3, hb=by => by+size*.3+3
+        let chosenX=px0, chosenY=by0, found=blueFree(v,hp(px0),ht(by0),hr(px0),hb(by0),end,r,prev,false)
+        if (!found) {
+            // Local seed offsets keep previous placements; extended search below is not capped by them.
+            const dyList=[0, size*1.6, -size*1.2, size*3.2, -size*2.4]
+            const localD=[0,20,40,60,80,100,130,160,190,220,260,320]
+            const dirs=p.x <= end.x ? [-1,1] : [1,-1]
+            const seen={}, list=[]
+            for (let di=0; di<dyList.length; di++) {
+                const dy=dyList[di]
+                for (let xi=0; xi<dirs.length; xi++) {
+                    const dir=dirs[xi]
+                    for (let k=0; k<localD.length; k++) {
+                        if (!localD[k] && xi>0) continue
+                        const px=Math.max(minPx,Math.min(maxPx,px0+dir*localD[k]))
+                        const key=Math.round(px)+":"+Math.round(by0+dy)
+                        if (seen[key]) continue
+                        seen[key]=true
+                        const dx=px-px0, cost=dx*dx+dy*dy*25
+                        list.push([cost, px, by0+dy])
+                    }
+                }
+            }
+            list.sort((a,b)=>a[0]-b[0])
+            const one=bluePickExtended(v,list,end,r,prev,half,size,false)
+            if (one) { chosenX=one[0]; chosenY=one[1]; found=true }
+        }
+        if (!found) {
+            const ext=blueExtendedList(minPx,maxPx,px0,by0,half,size,end,r)
+            let one=bluePickExtended(v,ext,end,r,prev,half,size,false)
+            if (!one) one=bluePickExtended(v,ext,end,r,prev,half,size,true)
+            if (one) {
+                chosenX=one[0]; chosenY=one[1]
+            } else {
+                let bestPen=Infinity
+                for (let i=0; i<ext.length; i++) {
+                    const px=ext[i][1], by=ext[i][2]
+                    const x0=hp(px), y0=ht(by), x1=hr(px), y1=hb(by)
+                    let pen=ext[i][0]
+                    if (blueHitsReticle(x0,y0,x1,y1,end,r)) pen+=1e12
+                    if (blueOtherOverlap(x0,y0,x1,y1,prev)) pen+=1e10
+                    if (x0 < v.edge || x1 > v.width-v.edge) pen+=1e9
+                    if (y0 < v.plotTop-v.u*.09 || y1 > v.height*.855) pen+=1e7
+                    if (pen < bestPen) { bestPen=pen; chosenX=px; chosenY=by }
+                }
+            }
+        }
+        prev=[hp(chosenX),ht(chosenY),hr(chosenX),hb(chosenY)]
+        if (Math.hypot(chosenX-px0,chosenY-by0) <= 2) {
+            label(c,v,p.x,p.y,high,price,at)
+            continue
+        }
+        line(c,p.x,p.y+offset*4,p.x,p.y+offset*size*1.3,"#7994a6")
+        const tickEnd=p.y+offset*size*1.3
+        const leadX=p.x < chosenX ? chosenX-half-5 : chosenX+half+5
+        line(c,p.x,tickEnd,leadX,chosenY-size*.32,"rgba(121,148,166,.72)",1)
+        c.fillStyle="#c9e8ff"
+        c.fillText(tag,chosenX,chosenY)
     }
 }
