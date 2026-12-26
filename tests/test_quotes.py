@@ -5,6 +5,7 @@ from pathlib import Path
 import runpy
 from tempfile import TemporaryDirectory
 import unittest
+from urllib.error import HTTPError
 from unittest.mock import patch
 
 from scripts import quotes
@@ -55,6 +56,36 @@ class FeedTest(unittest.TestCase):
                                  self.response(600, json.dumps(valid).encode())]
             with patch.object(quotes.time, "time", return_value=self.now + 1):
                 self.assertEqual(quotes.refresh(tmp)["exchange"], "Bitstamp")
+
+    def test_clock_recovery(self):
+        with TemporaryDirectory() as tmp, patch.object(quotes.time, "time", return_value=self.now) as clock, \
+                patch.object(quotes.urllib.request, "urlopen") as fetch:
+            # The computer is one hour ahead of the exchange.
+            clock.return_value = self.now + 3600
+            fetch.side_effect = [self.response(0, self.payload), self.response(0),
+                                 TimeoutError(), self.response(0, self.payload)]
+            with self.assertRaises(quotes.ClockSkewError):
+                quotes.refresh(tmp)
+            clock.return_value = self.now
+            result = quotes.refresh(tmp)
+            self.assertEqual(result["end"], self.now)
+            self.assertEqual(quotes.read_cache(Path(tmp)/"btc.json", "BTC"), result)
+
+    def test_clock_sample_limits(self):
+        with TemporaryDirectory() as tmp, patch.object(quotes.time, "time", return_value=self.now), \
+                patch.object(quotes.urllib.request, "urlopen") as fetch:
+            # Age can move a sample across the five-minute threshold.
+            fetch.side_effect = [self.response(290, age="10"), self.response(300), TimeoutError()]
+            with self.assertRaises(quotes.ClockSkewError):
+                quotes.refresh(tmp)
+            self.assertEqual(quotes.clock_offset({"Date": formatdate(self.now - 600, usegmt=True)}), -600)
+            # An HTTP error with a Date header does not corroborate a lone sample.
+            headers = {"Date": formatdate(self.now + 600, usegmt=True)}
+            error = HTTPError("https://example.org", 503, "busy", headers, io.BytesIO())
+            self.addCleanup(error.close)
+            fetch.side_effect = [self.response(600), error, TimeoutError()]
+            with self.assertRaisesRegex(ValueError, "all exchanges unavailable"):
+                quotes.refresh(tmp)
 
     def test_clock_cli(self):
         with TemporaryDirectory() as tmp, patch.object(quotes.time, "time", return_value=self.now), \

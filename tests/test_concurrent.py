@@ -11,7 +11,7 @@ from scripts import quotes
 
 
 class ConcurrentTests(unittest.TestCase):
-    def exercise(self, fail):
+    def exercise(self, fail, skew=False):
         blocked, fetching = Event(), Event()
         flock = fcntl.flock
         now = int(time.time())
@@ -24,10 +24,13 @@ class ConcurrentTests(unittest.TestCase):
                 blocked.set()
                 raise
 
-        def request(exchange, symbol, *args):
+        def request(exchange, symbol, timestamp, period, cached, offsets):
             if symbol == "BTC":
                 fetching.set()
                 self.assertTrue(blocked.wait(5))
+                if skew:
+                    offsets.append(600)
+                    raise ValueError("no usable snapshot")
                 if fail:
                     raise TimeoutError
             return rows
@@ -43,9 +46,11 @@ class ConcurrentTests(unittest.TestCase):
             self.assertEqual(quotes.refresh(directory, "ETH")["symbol"], "ETH")
             second = pool.submit(quotes.refresh, directory)
             if fail:
-                for future in (first, second):
-                    with self.assertRaises(ValueError):
-                        future.result(timeout=5)
+                with self.assertRaises(ValueError) as leader:
+                    first.result(timeout=5)
+                self.assertEqual(isinstance(leader.exception, quotes.ClockSkewError), skew)
+                with self.assertRaisesRegex(ValueError, "concurrent refresh failed"):
+                    second.result(timeout=5)
                 self.assertEqual(target.read_bytes(), original)
                 self.assertEqual(fetch.call_count, 1 + len(quotes.EXCHANGES))
             else:
@@ -57,3 +62,6 @@ class ConcurrentTests(unittest.TestCase):
 
     def test_share_failure_with_old_cache(self):
         self.exercise(True)
+
+    def test_clock_hint_only_for_leader(self):
+        self.exercise(True, skew=True)

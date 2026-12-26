@@ -46,7 +46,17 @@ rises on the right and sets on the left.
   and bars ordered by time. Each bar contains start seconds, low, high, open,
   close and volume. Python callers can use scripts.quotes.refresh, cache_path
   and read_cache. A failed refresh exits nonzero and preserves the last good file.
-- If all venues fail and at least two HTTP clocks agree within a minute but differ from the computer by at least five minutes, refresh raises ClockSkewError (a ValueError). The CLI exits with code 3 and writes a hint to stderr. Show “Check the system date and time” and retry normally. Missing or conflicting evidence leaves the generic error. No extra network requests are made. Only the caller performing the requests gets this hint. Concurrent waiters keep the generic failure.
+- If no venue supplies a valid snapshot, `refresh` can raise `ClockSkewError`
+  (a subclass of `ValueError`). At least two venues must supply usable time
+  samples. **All** samples must agree within 60 seconds and each must differ
+  from local time by at least five minutes.
+- Core uses the HTTP `Date` and `Age` headers from existing requests. HTTP
+  4xx/5xx and TLS failures supply no samples. A missing `Age` counts as zero,
+  so multiple stale responses without it can trigger a false hint.
+- The CLI exits with code 3 and writes “Check the system date and time” to
+  stderr. The demo shows the same English hint. Hosts should localize it and
+  retry normally. Only the requesting process gets the hint. Concurrent
+  waiters receive a generic failure even if an older snapshot is cached.
 - Share one subscription per pair and cache directory. Overlapping refreshes
   share the result via Linux file locks. Hosts own scheduling, connectivity,
   cancellation, windows, settings and updates. The demo polls every minute.
