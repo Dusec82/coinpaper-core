@@ -85,8 +85,11 @@ def main():
         if code == 0 and status == QProcess.NormalExit:
             show(json.loads(raw), "live")
         else:
-            view.setTitle("Coinpaper · Feed unavailable")
-            print("Feed unavailable", file=sys.stderr)
+            message = ("Check the system date and time"
+                       if status == QProcess.NormalExit and code == quotes.CLOCK_EXIT
+                       else "Feed unavailable")
+            view.setTitle(f"Coinpaper · {message}")
+            print(message, file=sys.stderr)
         if args.capture:
             QTimer.singleShot(550, capture)
         else:

@@ -1,4 +1,4 @@
-# Coinpaper Core · 0.1.2
+# Coinpaper Core · 0.1.3
 
 [Русский](README.ru.md) · [Origin and licenses](ORIGIN.md)
 
@@ -46,6 +46,7 @@ rises on the right and sets on the left.
   and bars ordered by time. Each bar contains start seconds, low, high, open,
   close and volume. Python callers can use scripts.quotes.refresh, cache_path
   and read_cache. A failed refresh exits nonzero and preserves the last good file.
+- If all venues fail and at least two HTTP clocks agree within a minute but differ from the computer by at least five minutes, refresh raises ClockSkewError (a ValueError). The CLI exits with code 3 and writes a hint to stderr. Show “Check the system date and time” and retry normally. Missing or conflicting evidence leaves the generic error. No extra network requests are made. Only the caller performing the requests gets this hint. Concurrent waiters keep the generic failure.
 - Share one subscription per pair and cache directory. Overlapping refreshes
   share the result via Linux file locks. Hosts own scheduling, connectivity,
   cancellation, windows, settings and updates. The demo polls every minute.
@@ -76,7 +77,7 @@ python -B -m unittest discover -s tests -v
 ## Release checks
 
 `runtime.txt` lists the files for bundled editions. Validate a release with
-`python3 tools/check_release.py v0.1.2`, rebuild the shaders and run
+`python3 tools/check_release.py v0.1.3`, rebuild the shaders and run
 the tests above. GitHub repeats these checks when a release is published.
 
 KDE and Omarchy check public Core releases twice daily. Each edition opens

@@ -1,6 +1,8 @@
+from email.utils import formatdate
 import io
 import json
 from pathlib import Path
+import runpy
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -14,6 +16,65 @@ class FeedTest(unittest.TestCase):
         self.now = self.start + 287*300 + 57
         self.rows = [[self.start+300*i, 1, 5, 2, 4, 8] for i in range(288)]
         self.payload = json.dumps(self.rows).encode()
+
+    def response(self, delta, payload=b"{}", age="0"):
+        stream = io.BytesIO(payload)
+        stream.headers = {"Date": formatdate(self.now + delta, usegmt=True), "Age": age}
+        return stream
+
+    def test_clock_evidence(self):
+        with TemporaryDirectory() as tmp, patch.object(quotes.time, "time", return_value=self.now), \
+                patch.object(quotes.urllib.request, "urlopen") as fetch:
+            target = Path(tmp)/"btc.json"
+            fetch.return_value = self.response(0, self.payload)
+            quotes.refresh(tmp)
+            saved = target.read_bytes()
+            for a, b, c, skew in [
+                (300, 360, None, True), (-3600, -3598, -3601, True),
+                (299, 299, None, False), (300, 361, None, False),
+                (600, 600, 0, False), (600, None, None, False),
+                (None, None, None, False),
+            ]:
+                with self.subTest(offsets=(a, b, c)):
+                    fetch.reset_mock()
+                    fetch.side_effect = [TimeoutError() if d is None else self.response(d)
+                                         for d in (a, b, c)]
+                    with self.assertRaises(ValueError) as error:
+                        quotes.refresh(tmp)
+                    self.assertEqual(isinstance(error.exception, quotes.ClockSkewError), skew)
+                    self.assertEqual(fetch.call_count, 3)
+                    self.assertEqual(target.read_bytes(), saved)
+            fetch.side_effect = [self.response(-600, age="600"), self.response(-600), TimeoutError()]
+            with self.assertRaisesRegex(ValueError, "all exchanges unavailable"):
+                quotes.refresh(tmp)
+            # An available venue wins even if the two failed sources disagree with local time.
+            valid = {"data": {"pair": "BTC/USD", "ohlc": [
+                dict(timestamp=str(t), low="1", high="5", open="2", close="4", volume="8")
+                for t, *_ in self.rows]}}
+            fetch.side_effect = [self.response(600), self.response(600),
+                                 self.response(600, json.dumps(valid).encode())]
+            with patch.object(quotes.time, "time", return_value=self.now + 1):
+                self.assertEqual(quotes.refresh(tmp)["exchange"], "Bitstamp")
+
+    def test_clock_cli(self):
+        with TemporaryDirectory() as tmp, patch.object(quotes.time, "time", return_value=self.now), \
+                patch.object(quotes.urllib.request, "urlopen") as fetch, \
+                patch("sys.argv", ["quotes.py", "--cache-dir", tmp, "BTC", "24H"]), \
+                patch("sys.stdout", new_callable=io.StringIO) as out, \
+                patch("sys.stderr", new_callable=io.StringIO) as err:
+            fetch.side_effect = [self.response(-3600), TimeoutError(), self.response(-3600)]
+            with self.assertRaises(SystemExit) as result:
+                runpy.run_path(quotes.__file__, run_name="__main__")
+            self.assertEqual(result.exception.code, 3)
+            self.assertIn("Check the system date and time", err.getvalue())
+            self.assertEqual(out.getvalue(), "")
+            self.assertFalse((Path(tmp)/"btc.json").exists())
+
+    def test_optional_clock_headers(self):
+        date = formatdate(self.now, usegmt=True)
+        for headers in [{}, {"Date": "broken"}, {"Date": date, "Age": "-1"},
+                        {"Date": date + " extra"}, {"Date": date, "Age": "x"}]:
+            self.assertIsNone(quotes.clock_offset(headers))
 
     def test_partial(self):
         data = quotes.snapshot(self.rows[::-1], self.now)
