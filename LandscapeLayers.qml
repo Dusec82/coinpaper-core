@@ -88,6 +88,7 @@ Item {
         width: 100
         height: 224
         transformOrigin: Item.TopLeft
+        opacity: 1-.12*scene.clock.light
         scale: scene.u/1080
         x: scene.sx-50*scale
         y: scene.tipY-170*scale
