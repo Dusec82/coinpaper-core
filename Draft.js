@@ -396,6 +396,15 @@ function terminal(c, v) {
     const tg = L.tag
     c.fillStyle = "rgba(15,27,34,.95)"
     c.fillRect(tg.x, tg.y, tg.w, tg.h)
+    if (v.t < 1) {
+        c.save()
+        const eA = 4*v.t*(1-v.t)
+        c.fillStyle = Qt.alpha(a, .13*eA)
+        c.fillRect(tg.x, tg.y, tg.w, tg.h)
+        c.fillStyle = Qt.alpha(a, .40*eA)
+        c.fillRect(tg.x+1, tg.y+2, Math.max(2, u*.0022), tg.h-4)
+        c.restore()
+    }
     c.strokeStyle = Qt.alpha(a, .5)
     c.lineWidth = 1
     c.strokeRect(tg.x+.5, tg.y+.5, tg.w-1, tg.h-1)
@@ -404,6 +413,13 @@ function terminal(c, v) {
     c.textAlign = "left"
     c.textBaseline = "middle"
     c.fillText(tg.text, tg.x + tg.padX, tg.cy+.5)
+    if (v.t < 1) {
+        c.save()
+        c.strokeStyle = Qt.alpha(a, .45*4*v.t*(1-v.t))
+        c.lineWidth = 1
+        c.strokeRect(tg.x+.5, tg.y+.5, tg.w-1, tg.h-1)
+        c.restore()
+    }
 
     // Subdued price scale in the right gutter.
     c.font = L.tickFont
