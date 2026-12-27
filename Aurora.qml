@@ -165,6 +165,72 @@ Item {
     readonly property var curve: Market.smooth(samples)
     readonly property real fadeY: plotTop + depth + height*.14
     readonly property real baselineY: curve.length ? curve[0].y : plotTop
+    readonly property real fillRamp: width*.05
+    readonly property real dpr: Math.max(0.01,Screen.devicePixelRatio)
+    readonly property real leftOuter: Math.round(margin*dpr)/dpr
+    readonly property real leftCut: Math.round((margin+fillRamp)*dpr)/dpr
+    readonly property real rightCut: Math.round((width-margin-fillRamp)*dpr)/dpr
+    readonly property real rightOuter: Math.round((width-margin)*dpr)/dpr
+    function curveSlice(x0, x1) {
+        const pts = curve
+        if (pts.length < 2 || x1 <= x0) return []
+        function yAt(x) {
+            if (x <= pts[0].x) return pts[0].y
+            for (let i = 1; i < pts.length; i++) {
+                const a = pts[i-1], b = pts[i]
+                if (b.x >= x) return b.x - a.x > 1e-6 ? a.y + (b.y-a.y)*(x-a.x)/(b.x-a.x) : b.y
+            }
+            return pts[pts.length-1].y
+        }
+        const out = [Qt.point(x0, yAt(x0))]
+        for (let i = 0; i < pts.length; i++)
+            if (pts[i].x > x0 && pts[i].x < x1) out.push(pts[i])
+        out.push(Qt.point(x1, yAt(x1)))
+        return out
+    }
+    // Edge fade lives in two ~5%-wide strips snapped to physical pixels;
+    // the body stays GPU geometry so ambient motion never uploads a texture.
+    component EdgeFade: Canvas {
+        required property bool leftEdge
+        readonly property real startX: leftEdge ? view.leftOuter : view.rightCut
+        readonly property real endX: leftEdge ? view.leftCut : view.rightOuter
+        x: startX
+        width: endX-startX
+        height: view.height
+        property var slice: view.curveSlice(startX, endX)
+        property color accent: view.accent
+        onSliceChanged: requestPaint()
+        onAccentChanged: requestPaint()
+        onXChanged: requestPaint()
+        onWidthChanged: requestPaint()
+        onHeightChanged: requestPaint()
+        Component.onCompleted: requestPaint()
+        onPaint: {
+            const c = getContext("2d")
+            c.reset()
+            const pts = slice
+            if (pts.length < 2 || width <= 0 || height <= 0) return
+            c.translate(-x, 0)
+            c.beginPath()
+            c.moveTo(pts[0].x, pts[0].y)
+            for (let i=1; i<pts.length; i++) c.lineTo(pts[i].x, pts[i].y)
+            c.lineTo(pts[pts.length-1].x, view.fadeY)
+            c.lineTo(pts[0].x, view.fadeY)
+            c.closePath()
+            const g = c.createLinearGradient(0, view.plotTop, 0, view.fadeY)
+            g.addColorStop(0, Qt.alpha(accent, .21))
+            g.addColorStop(.52, Qt.alpha(accent, .103))
+            g.addColorStop(1, Qt.alpha(accent, 0))
+            c.fillStyle = g
+            c.fill()
+            c.globalCompositeOperation = "destination-in"
+            const hg = c.createLinearGradient(leftEdge ? x : x+width, 0, leftEdge ? x+width : x, 0)
+            hg.addColorStop(0, "rgba(0,0,0,0)")
+            hg.addColorStop(1, "rgba(0,0,0,1)")
+            c.fillStyle = hg
+            c.fillRect(x, 0, width, height)
+        }
+    }
     Shape {
         id: area
         anchors.fill: parent
@@ -179,8 +245,11 @@ Item {
                 GradientStop { position: 1; color: Qt.alpha(view.accent,0) }
             }
             PathPolyline {
-                path: view.curve.concat([Qt.point(view.width-view.margin,view.fadeY),
-                                         Qt.point(view.margin,view.fadeY)])
+                path: {
+                    const x0 = view.leftCut, x1 = view.rightCut
+                    return view.curveSlice(x0, x1).concat([Qt.point(x1, view.fadeY),
+                                                          Qt.point(x0, view.fadeY)])
+                }
             }
         }
         ShapePath {
@@ -193,6 +262,8 @@ Item {
             PathLine { x: view.width-view.margin; y: view.baselineY }
         }
     }
+    EdgeFade { leftEdge: true }
+    EdgeFade { leftEdge: false }
     Shape {
         id: trace
         z: 1
@@ -222,6 +293,26 @@ Item {
         colorizationColor: view.accent
         brightness: .24
         opacity: .94
+    }
+    Shape {
+        id: endHalo
+        z: 1
+        width: Math.max(32,view.unit*.064)
+        height: width
+        x: view.width-view.margin-width/2
+        y: view.plotTop+view.depth*view.lastY-width/2
+        ShapePath {
+            strokeWidth: -1
+            fillGradient: RadialGradient {
+                centerX: endHalo.width/2; centerY: endHalo.height/2
+                centerRadius: endHalo.width/2
+                focalX: centerX; focalY: centerY
+                GradientStop { position: 0; color: Qt.alpha(view.ink,.34) }
+                GradientStop { position: .45; color: Qt.alpha(view.accent,.16) }
+                GradientStop { position: 1; color: Qt.alpha(view.accent,0) }
+            }
+            PathRectangle { width: endHalo.width; height: endHalo.height }
+        }
     }
     Rectangle {
         z: 2
