@@ -146,6 +146,7 @@ Item {
         Type {
             x: view.zen ? (parent.width-width)/2 : 0
             text: (view.zen ? view.pair + "  ·  " : "") + view.delta + "  ·  " + (view.quote ? view.quote.period : "")
+            font.weight: view.land ? Font.DemiBold : Font.Normal
             font.letterSpacing: view.u * .001
             color: view.accent
             font.pixelSize: Math.max(11, view.u*(view.zen ? .0165 : view.portrait ? .027 : .022))
@@ -160,6 +161,7 @@ Item {
         Type {
             anchors.right: parent.right
             color: view.stale ? "#ffcd93" : "#c2dae6"
+            font.letterSpacing: (view.term || view.blue) ? view.u*.001 : 0
             text: view.quote ? Qt.formatDateTime(new Date(view.quote.end*1000),
                         view.stale ? "dd.MM HH:mm t" : "HH:mm t") : ""
             Rectangle {

@@ -27,18 +27,38 @@ function trace(c,pts,color,size) {
     c.strokeStyle = color
     c.stroke()
 }
+function extremeSize(v) {
+    return Math.max(11,v.u*(v.portrait ? .0185 : .015))
+}
+function extremeMetrics(c,v,high,price,at) {
+    const size=extremeSize(v)
+    const tagPart=(high ? "HIGH  " : "LOW  "), money="$"+Market.money(price,v.quote)
+    const timePart="  "+Market.extremeTime(v.quote,at)
+    c.font=Math.round(size)+"px monospace"
+    const w1=c.measureText(tagPart).width, w3=c.measureText(timePart).width
+    c.font="600 "+Math.round(size)+"px monospace"
+    const w2=c.measureText(money).width
+    const width=w1+w2+w3
+    return {size:size, tagPart:tagPart, money:money, timePart:timePart, width:width,
+            half:width/2, w1:w1, w2:w2}
+}
+function drawExtremeText(c,m,x,by,color) {
+    const x0=x-m.width/2
+    c.fillStyle=color
+    c.textAlign="left"
+    c.font=Math.round(m.size)+"px monospace"
+    c.fillText(m.tagPart,x0,by)
+    c.font="600 "+Math.round(m.size)+"px monospace"
+    c.fillText(m.money,x0+m.w1,by)
+    c.font=Math.round(m.size)+"px monospace"
+    c.fillText(m.timePart,x0+m.w1+m.w2,by)
+}
 function label(c,v,x,y,high,price,at) {
-    const size = Math.max(10,v.u*(v.portrait ? .018 : .014))
-    c.font = Math.round(size) + "px monospace"
-    c.textAlign = "center"
-    const tag = (high ? "HIGH  $" : "LOW  $") + Market.money(price,v.quote) + "  "
-              + Market.extremeTime(v.quote, at)
-    const half = c.measureText(tag).width/2
-    const px = Math.max(v.edge+half, Math.min(v.width-v.edge-half,x))
-    const offset = high ? -1 : 1
+    const m=extremeMetrics(c,v,high,price,at), size=m.size
+    const px=Math.max(v.edge+m.half, Math.min(v.width-v.edge-m.half,x))
+    const offset=high ? -1 : 1
     line(c,x,y+offset*4,x,y+offset*size*1.3,"#7994a6")
-    c.fillStyle = v.blue ? "#c9e8ff" : "#b7c8ce"
-    c.fillText(tag,px,y+size*(offset*2.38+.35))
+    drawExtremeText(c,m,px,y+size*(offset*2.38+.35),v.blue ? "#c9e8ff" : "#b7c8ce")
 }
 function reference(c,v,y) {
     c.setLineDash([4,6])
@@ -84,7 +104,7 @@ function terminal(c,v) {
     c.setLineDash([1,5])
     const grid="rgba(169,203,220,.19)"
     for (let i=0;i<8;i++) line(c,v.edge,h*(.31+i*.068),w-v.edge,h*(.31+i*.068),grid)
-    c.font=Math.round(Math.max(10,v.u*.014))+"px monospace"
+    c.font=Math.round(Math.max(11,v.u*.015))+"px monospace"
     c.fillStyle="#778d9b"
     c.textAlign="center"
     const stride = {"1H":10, "24H":12, "7D":12, "30D":10}[q.period] * (v.portrait ? 2 : 1)
@@ -244,14 +264,11 @@ function bluePickExtended(v,list,end,r,other,half,size,soft) {
 }
 
 function blueprintLabels(c,v,pts,end,r) {
-    const q=v.quote, size=Math.max(10,v.u*(v.portrait ? .018 : .014))
+    const q=v.quote
     let prev=null
     for (const high of [true,false]) {
         const p=blueprintMarker(v,pts,high), price=high?q.high:q.low, at=high?q.highAt:q.lowAt
-        const tag=(high ? "HIGH  $" : "LOW  $")+Market.money(price,v.quote)+"  "+Market.extremeTime(v.quote,at)
-        c.font=Math.round(size)+"px monospace"
-        c.textAlign="center"
-        const half=c.measureText(tag).width/2, offset=high ? -1 : 1
+        const m=extremeMetrics(c,v,high,price,at), size=m.size, half=m.half, offset=high ? -1 : 1
         const minPx=v.edge+half, maxPx=v.width-v.edge-half
         const px0=Math.max(minPx,Math.min(maxPx,p.x))
         const by0=p.y+size*(offset*2.38+.35)
@@ -312,7 +329,6 @@ function blueprintLabels(c,v,pts,end,r) {
         const tickEnd=p.y+offset*size*1.3
         const leadX=p.x < chosenX ? chosenX-half-5 : chosenX+half+5
         line(c,p.x,tickEnd,leadX,chosenY-size*.32,"rgba(121,148,166,.72)",1)
-        c.fillStyle="#c9e8ff"
-        c.fillText(tag,chosenX,chosenY)
+        drawExtremeText(c,m,chosenX,chosenY,"#c9e8ff")
     }
 }
