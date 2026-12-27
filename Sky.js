@@ -109,16 +109,39 @@ function cloud(c,x,y,w,h,opacity,seed) {
     }
     c.restore()
 }
-function drawMoon(c,w,h,u,clock) {
+function drawMoon(c,w,h,u,clock,colors) {
     const m=clock.moon
     if (!m.visible || m.fraction<.001) return
     const x=m.x*w,y=m.y*h,r=u*.019
+    const es=.062*Math.pow(1-m.fraction,1.2)*(1-clock.light)*(1-clock.light)
     c.save()
+    if (es>.0005) {
+        const sg=c.createLinearGradient(0,0,0,h)
+        sg.addColorStop(0,colors[0])
+        sg.addColorStop(.34,colors[1])
+        sg.addColorStop(.57,colors[2])
+        sg.addColorStop(.86,colors[6])
+        c.globalAlpha=m.visible
+        c.fillStyle=sg
+        c.beginPath()
+        c.arc(x,y,r,0,Math.PI*2)
+        c.fill()
+    }
     c.globalAlpha=m.visible*(1-.68*clock.light)
     diffuse(c,x,y,u*.16,"#a0c9ff",.17*m.fraction*(1-clock.light))
     diffuse(c,x,y,u*.049,"#cfeaff",.27*m.fraction*(1-clock.light))
     c.translate(x,y)
     c.rotate(m.tilt)
+    if (es>.0005) {
+        const eg=c.createRadialGradient(-r*.22,0,0,0,0,r)
+        eg.addColorStop(0,Qt.alpha("#8fb4dc",es))
+        eg.addColorStop(.78,Qt.alpha("#8fb4dc",es*.92))
+        eg.addColorStop(1,Qt.alpha("#8fb4dc",es*.74))
+        c.fillStyle=eg
+        c.beginPath()
+        c.arc(0,0,r,0,Math.PI*2)
+        c.fill()
+    }
     c.beginPath()
     c.arc(0,0,r,-Math.PI/2,Math.PI/2)
     // Project the terminator as a half ellipse from bottom to top.
@@ -158,7 +181,7 @@ function draw(c,w,h,u,clock,colors) {
     }
     if (clock.moon) {
         c.globalAlpha=1
-        drawMoon(c,w,h,u,clock)
+        drawMoon(c,w,h,u,clock,colors)
     }
     else if (clock.light<1) {
         const mx=.667*w,my=.177*h
