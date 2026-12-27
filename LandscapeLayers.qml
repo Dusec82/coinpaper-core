@@ -70,7 +70,7 @@ Item {
         objectName: "landscapeRidge"
         y: Math.floor(scene.chart.plotTop-scene.u*.04)
         height: Math.ceil(scene.height*.91)-y
-        cacheKey: scene.tintKey
+        cacheKey: scene.tintKey + "/" + scene.light.dir.key
         onPaint: if (scene.chart.quote && width && height)
             Scenery.market(context2d(),scene.chart,scene.chart.samples(),scene.light,scene.terrain)
     }
