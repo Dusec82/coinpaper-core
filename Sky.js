@@ -143,12 +143,16 @@ function draw(c,w,h,u,clock,colors) {
     c.save()
     if (clock.light<1) {
         c.globalAlpha=(1-clock.light)*(1-.62*(clock.moonlight || 0))
+        const starCols=["#bcd8ff","#dbeaff","#f4f7ff","#ffe9c8","#ffd2a0"]
+        const s=u/1080, horizonSpan=h*.5
         for(let i=0;i<850;i++) {
             const x=Math.abs((Math.sin(i*178.21)*23481.324)%1)*w
             const y=Math.abs((Math.sin(i*31.12)*9571.2)%1)*h*.48
             const a=Math.abs((Math.cos(i*.47)*3271.1)%1)
-            c.fillStyle=Qt.alpha("#dbeeff",(.17+.62*a)*(1-y/(h*.5)))
-            const size=(.6+1.3*a*a*a)*u/1080
+            const hCol=Math.abs((Math.sin(i*53.17+7.3)*19731.7)%1)
+            const ci=hCol<.18?0:hCol<.42?1:hCol<.74?2:hCol<.92?3:4
+            c.fillStyle=Qt.alpha(starCols[ci],(.20+.68*a*Math.sqrt(a))*(1-y/horizonSpan))
+            const size=(.8+1.5*a*a*a)*s
             c.fillRect(x,y,size,size)
         }
     }
