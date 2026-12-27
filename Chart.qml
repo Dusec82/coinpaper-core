@@ -31,9 +31,15 @@ Item {
     property real t: 1
     property real trend: 0
     readonly property var beaconColors: land ? Colors.beacon(old ? old.change : trend, trend, t) : null
-    property color accent: zen ? "#c7a773" : land ? beaconColors.text
+    readonly property color accentTarget: zen ? "#c7a773" : land ? beaconColors.text
         : blue ? (trend >= 0 ? "#65eaff" : "#ff996d") : (trend >= 0 ? "#58dcb2" : "#ff796e")
-    Behavior on accent { enabled: view.motion && !!view.old && !view.land; ColorAnimation { duration: 1300 } }
+    property color accent: accentTarget
+    ColorAnimation {
+        id: accentAnim
+        target: view
+        property: "accent"
+        duration: 1300
+    }
     readonly property string pair: quote ? quote.symbol + " / USD" : ""
     readonly property string delta: quote ? (quote.change < 0 ? "−" : "+") + Math.abs(quote.change).toFixed(2) + "%" : ""
     readonly property real amount: quote ? (old && t < 1 ? old.price*(1-t) + quote.price*t : quote.price) : 0
@@ -61,7 +67,23 @@ Item {
         trend = quote.change
         redraw()
     }
-    onMotionChanged: if (!motion && slide.running) finishSlide()
+    onAccentTargetChanged: updateAccent()
+    onMotionChanged: {
+        if (motion) return
+        if (slide.running) finishSlide()
+        accentAnim.stop()
+        accent = accentTarget
+    }
+    function updateAccent() {
+        if (motion && !!old && !land && accent !== accentTarget) {
+            accentAnim.from = accent
+            accentAnim.to = accentTarget
+            accentAnim.restart()
+        } else {
+            accentAnim.stop()
+            accent = accentTarget
+        }
+    }
     onAccentChanged: if (!land && plot && !slide.running) redraw()
     // Schedule one paint per tick, independent of the compositor's frame rate.
     // Elapsed time keeps slow frames from stretching a one-second transition.
