@@ -1,9 +1,13 @@
-# Coinpaper Core · 0.1.4
+# Coinpaper Core · 0.1.5
 
 [Русский](README.ru.md) · [Origin and licenses](ORIGIN.md)
 
 Reusable Qt Quick scenes, market data and offline city search for Linux wallpapers.
 The package includes a standalone preview. It does not install a desktop plugin.
+
+## Scene changes in 0.1.5
+
+Aurora restores sharp edges on both sides of the chart fill. This removes the vertical seam seen at fractional scales and keeps the halo around the latest price point.
 
 ## Scene changes in 0.1.4
 
@@ -95,7 +99,7 @@ python -B -m unittest discover -s tests -v
 ## Release checks
 
 `runtime.txt` lists the files for bundled editions. Validate a release with
-`python3 tools/check_release.py v0.1.4`, rebuild the shaders and run
+`python3 tools/check_release.py v0.1.5`, rebuild the shaders and run
 the tests above. GitHub repeats these checks when a release is published.
 
 KDE and Omarchy check public Core releases twice daily. Each edition opens
