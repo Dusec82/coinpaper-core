@@ -1,9 +1,14 @@
-# Coinpaper Core · 0.1.5
+# Coinpaper Core · 0.1.6
 
 [Русский](README.ru.md) · [Origin and licenses](ORIGIN.md)
 
 Reusable Qt Quick scenes, market data and offline city search for Linux wallpapers.
 The package includes a standalone preview. It does not install a desktop plugin.
+
+## Scene changes in 0.1.6
+
+- In Landscape, moonlit rock faces stand out more clearly against distant slopes and mist. At twilight, the contrast follows the balance of sunlight and moonlight.
+- Clouds softly dim the part of the Moon they cover. The effect stays close to the lunar disc.
 
 ## Scene changes in 0.1.5
 
@@ -99,7 +104,7 @@ python -B -m unittest discover -s tests -v
 ## Release checks
 
 `runtime.txt` lists the files for bundled editions. Validate a release with
-`python3 tools/check_release.py v0.1.5`, rebuild the shaders and run
+`python3 tools/check_release.py v0.1.6`, rebuild the shaders and run
 the tests above. GitHub repeats these checks when a release is published.
 
 KDE and Omarchy check public Core releases twice daily. Each edition opens
