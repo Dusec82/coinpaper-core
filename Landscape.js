@@ -278,7 +278,8 @@ function market(c,v,pts,light,terrain) {
         sumE += energy
     }
     const meanE = energies.length ? sumE/energies.length : 0
-    const detail = clock.moonlight ? 1-clock.light : 0
+    // At twilight the first quantized moonlight step must not boost sunlit facets.
+    const detail = moonWeight > 0 ? (1-clock.light)*moonWeight/(sunStrength+moonWeight) : 0
     const litAmp = .13+.02*detail, shdAmp = .24+.06*detail, scoreScale = 1.15+.20*detail
     for (let i=1;i<pts.length;i++) {
         const a=pts[i-1],b=pts[i]
