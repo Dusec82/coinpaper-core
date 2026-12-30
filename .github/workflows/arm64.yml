@@ -1,0 +1,36 @@
+name: Linux ARM64
+on:
+  push:
+    branches: [ci/arm64]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify architecture, runtime and offline tests
+        run: |
+          test "$(uname -m)" = aarch64
+          python3 -c 'import platform; assert platform.machine() == "aarch64"'
+          python3 -B tools/check_release.py
+          python3 -B -m unittest discover -s tests -v
+      - name: Check Qt Quick scenes with Mesa OpenGL
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libegl1 libgl1-mesa-dri libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-xinerama0 libxcb-randr0 libxcb-render-util0 libxcb-xkb1 libxcb-shape0 libxcb-glx0 libx11-xcb1
+          python3 -m venv "$RUNNER_TEMP/qt"
+          source "$RUNNER_TEMP/qt/bin/activate"
+          python -m pip install --only-binary=:all: PySide6==6.12.1
+          QSB="$(command -v pyside6-qsb)" ./build.sh
+          git diff --exit-code -- '*.qsb'
+          COINPAPER_TEST_PLATFORM=xcb xvfb-run -a -s "-screen 0 2048x1200x24" ./tests/run "$RUNNER_TEMP/frames"

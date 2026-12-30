@@ -132,14 +132,25 @@ for period, exchange in (("1H","Coinbase"), ("7D","Bitstamp"), ("30D","Kraken"),
 root.setProperty("period","24H")
 root.setProperty("inputRows",fixture(8))
 
+def aurora_visible(frame, rising):
+    # A loaded QML scene can still be transparent after a shader failure.
+    sample = frame.scaled(96, 54, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+    sign = 1 if rising else -1
+    pixels = (sample.pixelColor(x, y) for y in range(54) for x in range(96))
+    return sum(sign * (c.green() - c.red()) > 25 for c in pixels) > 50
+
+
 for direction,trend in [("",8),("-down",-10)]:
     root.setProperty("inputRows",fixture(trend))
     for mode in modes:
         root.setProperty("mode",mode)
         assert root.property('displayed') == mode
-        grab(mode+direction)
+        frame = grab(mode+direction)
         assert exchange_label.property("text") == "Coinbase"
         if mode == "Aurora":
+            # Offscreen QPA can return stale pixels after a scene switch.
+            if app.platformName() == "xcb" and not aurora_visible(frame, trend > 0):
+                assert wait_until(lambda: aurora_visible(w.grabWindow(), trend > 0), 3500), trend
             for text, color in [("HIGH", "#67f6ae"), ("LOW", "#ff6879")]:
                 marker = root.findChild(QObject, text.lower()+"Marker")
                 label = next(item for item in marker.findChildren(QObject) if item.property("text")==text)
