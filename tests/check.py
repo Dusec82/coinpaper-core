@@ -132,12 +132,36 @@ for period, exchange in (("1H","Coinbase"), ("7D","Bitstamp"), ("30D","Kraken"),
 root.setProperty("period","24H")
 root.setProperty("inputRows",fixture(8))
 
+
 def aurora_visible(frame, rising):
-    # A loaded QML scene can still be transparent after a shader failure.
+    # At 16:9 the plot starts at 37.4% height. Sample only the sky above
+    # it, clear of the quote and clock. A tinted background is not enough:
+    # look for local increases in trend colour across several rows.
+    if frame.isNull():
+        return False
     sample = frame.scaled(96, 54, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
     sign = 1 if rising else -1
-    pixels = (sample.pixelColor(x, y) for y in range(54) for x in range(96))
-    return sum(sign * (c.green() - c.red()) > 25 for c in pixels) > 50
+
+    def tone(x, y):
+        c = sample.pixelColor(x, y)
+        return sign * (c.green() - c.red())
+
+    lit_rows = 0
+    for y in range(3, 18):
+        bright = 0
+        for x in range(34, 80):
+            value = tone(x, y)
+            if value > 50 and value - tone(x, y - 3) > 32:
+                bright += 1
+        if bright >= 3:
+            lit_rows += 1
+    return lit_rows >= 5
+
+
+check_glow = app.platformName() == "xcb"
+if not check_glow:
+    print(f"SKIP Aurora glow on {app.platformName()}: pixel check requires xcb "
+          "(offscreen captures can be stale)")
 
 
 for direction,trend in [("",8),("-down",-10)]:
@@ -148,9 +172,13 @@ for direction,trend in [("",8),("-down",-10)]:
         frame = grab(mode+direction)
         assert exchange_label.property("text") == "Coinbase"
         if mode == "Aurora":
-            # Offscreen QPA can return stale pixels after a scene switch.
-            if app.platformName() == "xcb" and not aurora_visible(frame, trend > 0):
-                assert wait_until(lambda: aurora_visible(w.grabWindow(), trend > 0), 3500), trend
+            if check_glow:
+                rising = trend > 0
+                expected = "green" if rising else "red"
+                if not aurora_visible(frame, rising):
+                    assert wait_until(lambda: aurora_visible(w.grabWindow(), rising), 3500), (
+                        f"Missing {expected} Aurora glow above the plot")
+                print(f"Aurora glow above the plot: {expected} OK")
             for text, color in [("HIGH", "#67f6ae"), ("LOW", "#ff6879")]:
                 marker = root.findChild(QObject, text.lower()+"Marker")
                 label = next(item for item in marker.findChildren(QObject) if item.property("text")==text)
